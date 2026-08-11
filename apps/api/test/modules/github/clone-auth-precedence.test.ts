@@ -82,6 +82,24 @@ describe("resolveBuildGitToken — server build, per-server credential PRECEDENC
   });
 });
 
+describe("resolveBuildGitToken — server build, per-server credential rejects (fail closed)", () => {
+  // Regression coverage: an undecryptable stored credential must abort the
+  // build with the resolver's actionable error, NOT be treated like "no
+  // credential configured" and silently fall through to weaker chain links.
+  it("propagates the rejection and never falls through to tokenFor/api-host/anonymous", async () => {
+    resolveServerGitCredential.mockRejectedValue(
+      new Error("Stored git credential for server s1 (mode: token) could not be decrypted — reconnect via disconnect/reconnect."),
+    );
+    await expect(
+      resolveBuildGitToken({ ...base, buildStrategy: "server", serverId: "s1", allowApiHostFallback: true }),
+    ).rejects.toThrow(/reconnect/i);
+    expect(tokenFor).not.toHaveBeenCalled();
+    expect(requireTokenFor).not.toHaveBeenCalled();
+    expect(getLocalGhToken).not.toHaveBeenCalled();
+    expect(isPublicRepo).not.toHaveBeenCalled();
+  });
+});
+
 describe("resolveBuildGitToken — server build, fall-through when server has no credential", () => {
   it("falls to the App/PAT remote chain when the server has none", async () => {
     resolveServerGitCredential.mockResolvedValue(null);

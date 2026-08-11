@@ -240,7 +240,15 @@ export async function resolveServerGitCredential(opts: {
     try {
       return { token: decrypt(row.tokenEncrypted) };
     } catch {
-      return null;
+      // A row IS configured but its ciphertext no longer decrypts (e.g. the
+      // encryption key derived from BETTER_AUTH_SECRET rotated). This is NOT
+      // "no credential configured" — returning null here would make the
+      // caller silently fall through to a weaker, likely-broken chain link
+      // instead of surfacing the real problem. Fail closed instead.
+      throw new Error(
+        `Stored git credential for server ${opts.serverId} (mode: token) could not be decrypted. ` +
+          `Reconnect this server's GitHub credential via the disconnect/reconnect flow.`,
+      );
     }
   }
 
@@ -255,7 +263,12 @@ export async function resolveServerGitCredential(opts: {
         },
       };
     } catch {
-      return null;
+      // See the token-mode catch above: fail closed rather than silently
+      // falling through to a weaker credential source.
+      throw new Error(
+        `Stored git credential for server ${opts.serverId} (mode: ssh-server-key) could not be decrypted. ` +
+          `Reconnect this server's GitHub credential via the disconnect/reconnect flow.`,
+      );
     }
   }
 
